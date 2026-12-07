@@ -6,11 +6,14 @@ import type { Samples } from '../import/samples';
 import { hrDrift, smooth, splits } from '../analysis/activity';
 import { duration, km, localDate, localTime, pace } from '../format';
 import { LineChart } from './Chart';
+import { conditions, heatAdjustedPace, heatSlowdownPct, type Weather } from '../analysis/heat';
 
 const mmss = (secPerKm: number) => { const m = Math.floor(secPerKm / 60), s = Math.round(secPerKm % 60); return s === 60 ? `${m + 1}:00` : `${m}:${String(s).padStart(2, '0')}`; };
 
-export function ActivityDetail({ activity: a, samplesVersion, reading }: { activity: Activity; samplesVersion: number; reading: boolean }) {
+export function ActivityDetail({ activity: a, samplesVersion, dataVersion, reading }: { activity: Activity; samplesVersion: number; dataVersion: number; reading: boolean }) {
   const [s, setS] = useState<Samples | null | undefined>(undefined);
+  const [wx, setWx] = useState<Weather | null>(null);
+  useEffect(() => { db.weather.get(a.id).then((w) => setWx(w ?? null)); }, [a.id, dataVersion]);
   useEffect(() => { db.samples.get(a.id).then((v) => setS(v ?? null)); }, [a.id, samplesVersion]);
   useEffect(() => { scrollTo({ top: 0 }); }, [a.id]);
 
@@ -44,6 +47,10 @@ export function ActivityDetail({ activity: a, samplesVersion, reading }: { activ
   // Bars show speed: the fastest split fills the column.
   const fastest = derived?.splits.reduce((b, p) => Math.min(b, p.seconds / (p.meters / 1000)), Infinity) ?? 1;
 
+  const cond = conditions(a, wx);
+  const slow = cond ? heatSlowdownPct(cond.tempC, cond.humidity) : 0;
+  const spk = a.distanceM && a.movingS && a.distanceM > 500 ? a.movingS / (a.distanceM / 1000) : null;
+
   return (
     <main class="enter">
       <a class="back" href="#" onClick={(e) => { e.preventDefault(); history.back(); }}>‹ All activities</a>
@@ -59,7 +66,9 @@ export function ActivityDetail({ activity: a, samplesVersion, reading }: { activ
         {(a.avgHr ?? derived?.hrMean) ? <div class="kpi"><b class="display">{Math.round((a.avgHr ?? derived?.hrMean)!)}<small>bpm</small></b><span>Average heart rate</span></div> : null}
         {a.elevGainM !== null && a.elevGainM > 0 && <div class="kpi"><b class="display">{Math.round(a.elevGainM)}<small>m</small></b><span>Climbed</span></div>}
         {derived?.steps && <div class="kpi"><b class="display">{Math.round(derived.steps)}</b><span>Steps per minute</span></div>}
-        {a.tempC !== null && <div class="kpi"><b class="display">{Math.round(a.tempC)}°<small>C</small></b><span>{a.humidity !== null ? `${Math.round(a.humidity * 100)}% humidity` : 'Temperature'}</span></div>}
+        {cond ? <div class="kpi"><b class="display">{Math.round(cond.tempC)}°<small>C</small></b><span>{Math.round(cond.humidity * 100)}% humidity{cond.source === 'open-meteo' ? ', home city' : ''}</span></div>
+          : a.tempC !== null && <div class="kpi"><b class="display">{Math.round(a.tempC)}°<small>C</small></b><span>Temperature</span></div>}
+        {isRun && spk && slow >= 0.5 && <div class="kpi heat"><b class="display">{mmss(heatAdjustedPace(spk, slow))}<small>/km</small></b><span>Heat-adjusted pace, {slow.toFixed(slow < 3 ? 1 : 0)}% slowed</span></div>}
       </div>
 
       {s === undefined && <div class="pending">Loading…</div>}

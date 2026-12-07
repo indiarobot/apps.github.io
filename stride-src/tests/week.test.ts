@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { activityLoad, addWeeks, buildReport, estimateMaxHr, summarizeWeek, weekStart } from '../src/analysis/week';
+import { moderateMinutes, activityLoad, addWeeks, buildReport, estimateMaxHr, summarizeWeek, weekStart } from '../src/analysis/week';
 import type { Activity } from '../src/types';
 import type { Samples } from '../src/import/samples';
 
@@ -58,7 +58,7 @@ describe('weekly report', () => {
     const prior = [1, 2, 3, 4].map((k) => priorWeek(k, 40));
     const low = summarizeWeek(start, [act({ startUtc: at(2026, 12, 1), relativeEffort: 30, movingS: 3600 })], new Map(), 190);
     expect(buildReport(low, prior, false).verdict).toBe('Build');
-    const ok = summarizeWeek(start, [act({ startUtc: at(2026, 12, 1), relativeEffort: 40, movingS: 10800 })], new Map(), 190);
+    const ok = summarizeWeek(start, [act({ startUtc: at(2026, 12, 1), relativeEffort: 40, movingS: 10800, distanceM: 15000 })], new Map(), 190);
     const r = buildReport(ok, prior, false);
     expect(r.verdict).toBe('Hold steady');
     expect(r.insights.some((i) => i.id === 'active-ok')).toBe(true);
@@ -80,7 +80,7 @@ describe('weekly report', () => {
 
   it('does not call a jump in walking a load spike', () => {
     const prior = [1, 2, 3, 4].map((k) => summarizeWeek(addWeeks(start, -k), [act({ startUtc: addWeeks(new Date(2026, 11, 2, 7), -k).toISOString(), relativeEffort: 10, movingS: 3000 })], new Map(), 190));
-    const w = summarizeWeek(start, [act({ startUtc: at(2026, 12, 1), relativeEffort: 90, movingS: 17000 })], new Map(), 190);
+    const w = summarizeWeek(start, [act({ startUtc: at(2026, 12, 1), relativeEffort: 90, movingS: 17000, distanceM: 24000 })], new Map(), 190);
     const r = buildReport(w, prior, false);
     expect(r.ratio).toBeNull();
     expect(r.verdict).toBe('Hold steady');
@@ -91,5 +91,26 @@ describe('weekly report', () => {
     const acts = [150, 160, 170, 175, 180, 230].map((m) => act({ startUtc: at(2026, 6, 1), maxHr: m }));
     expect(estimateMaxHr(acts, now)).toBe(180); // 230 is treated as a glitch
     expect(estimateMaxHr(acts.slice(0, 3), now)).toBeNull();
+  });
+});
+
+describe('moderate minutes', () => {
+  it('counts brisk walks, runs and hikes, but not slow strolls', () => {
+    const t = at(2026, 12, 1);
+    expect(moderateMinutes(act({ startUtc: t, distanceM: 4000, movingS: 3000, avgHr: null }), null)).toBe(50); // 4.8 km/h
+    expect(moderateMinutes(act({ startUtc: t, distanceM: 2000, movingS: 3000, avgHr: null }), null)).toBe(0); // 2.4 km/h
+    expect(moderateMinutes(act({ startUtc: t, distanceM: 2000, movingS: 3000, avgHr: 130 }), 190)).toBe(50); // 68% of max
+    expect(moderateMinutes(act({ startUtc: t, type: 'Hike', distanceM: 2000, movingS: 3000 }), null)).toBe(50);
+    expect(moderateMinutes(act({ startUtc: t, type: 'Yoga', distanceM: 0, movingS: 3000 }), null)).toBe(0);
+  });
+
+  it('keeps slow strolls out of the WHO check and says so', () => {
+    const start = weekStart(new Date(2026, 11, 2));
+    const w = summarizeWeek(start, [act({ startUtc: at(2026, 12, 1), distanceM: 6000, movingS: 12000, avgHr: null })], new Map(), null);
+    expect(w.activeMin).toBe(200);
+    expect(w.moderateMin).toBe(0);
+    const r = buildReport(w, [], false);
+    const who = r.insights.find((i) => i.id === 'active-low')!;
+    expect(who.body).toMatch(/200 more minutes were slow walking/);
   });
 });

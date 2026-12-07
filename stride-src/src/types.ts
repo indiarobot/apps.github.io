@@ -28,6 +28,8 @@ export interface ImportSummary {
   zipName: string;
   importedAt: string;
   activities: number;
+  /** Activities that were not on this device before this import. */
+  added?: number;
   filesByType: Record<string, number>;
   skippedEntries: number;
   /** Activity files read into samples, and files that could not be read. */

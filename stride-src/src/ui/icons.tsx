@@ -1,8 +1,13 @@
+const DARK = '(prefers-color-scheme: dark)';
+/** Manu's StridePulse logo. The dark versions lift the navy so it reads on a dark background. */
 export const Logo = () => (
-  <svg viewBox="0 0 24 24" aria-hidden="true">
-    <circle cx="12" cy="12" r="11" fill="var(--ink)" />
-    <path d="M6 15.5c2.5 0 3-7 6-7s3.5 7 6 7" fill="none" stroke="var(--bg)" stroke-width="2" stroke-linecap="round" />
-  </svg>
+  <span class="lockup">
+    <picture><source srcset="./brand/mark-dark.png" media={DARK} /><img class="mark" src="./brand/mark.png" alt="" width={77} height={31} /></picture>
+    <picture><source srcset="./brand/word-dark.png" media={DARK} /><img class="word" src="./brand/word.png" alt="StridePulse" width={122} height={18} /></picture>
+  </span>
+);
+export const BigLogo = () => (
+  <picture><source srcset="./brand/logo-dark.png" media={DARK} /><img class="biglogo" src="./brand/logo.png" alt="StridePulse" width={260} height={120} /></picture>
 );
 
 export const Lock = () => (
