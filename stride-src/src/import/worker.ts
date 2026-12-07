@@ -5,7 +5,7 @@ import { isAllowed } from './allowlist';
 import { fileType, mapActivities } from './csv';
 import { fileSport, parseActivityFile } from './parsers';
 import { activityFromFile, findSame } from './single';
-import { toSamples, type Samples } from './samples';
+import { matchDistance, toSamples, type Samples } from './samples';
 import { db } from '../db';
 import type { ImportSummary } from '../types';
 
@@ -101,7 +101,9 @@ self.onmessage = async (e: MessageEvent<WorkerIn>) => {
       try {
         if (entry.directory) throw new Error('directory');
         const bytes = await entry.getData!(new Uint8ArrayWriter());
-        const s = toSamples(a.id, await parseActivityFile(entry.filename, bytes));
+        let s = toSamples(a.id, await parseActivityFile(entry.filename, bytes));
+        // GPX has no measured distance of its own; FIT and TCX do and are kept as recorded.
+        if (s && /\.gpx(\.gz)?$/i.test(entry.filename)) s = matchDistance(s, a.distanceM);
         if (s) batch.push(s); else failed++;
       } catch {
         failed++;
@@ -145,7 +147,7 @@ async function addFiles(files: File[]) {
         const same = findSame(a, existing);
         if (same && haveSamples.has(same.id)) { duplicates++; continue; }
         if (same) {
-          await db.samples.put({ ...s, activityId: same.id });
+          await db.samples.put({ ...(/\.gpx(\.gz)?$/i.test(f.name) ? matchDistance(s, same.distanceM) : s), activityId: same.id });
           if (!same.file) await db.activities.update(same.id, { file: a.file });
           haveSamples.add(same.id); matched++; continue;
         }

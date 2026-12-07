@@ -90,7 +90,7 @@ export function DataScreen({ activities, summary, files, weatherNote, dataVersio
 
       <section class="dsec">
         <h2>Add activities</h2>
-        <p>Add FIT, GPX or TCX files from your watch or another app for activities after your export. A file for an activity you already have only fills in its detail, and importing the same export again adds nothing twice.</p>
+        <p>Add FIT, GPX or TCX files from your watch or another app for activities after your export. A file for an activity you already have only fills in its detail, and importing the same export again adds nothing twice. Prefer FIT files: on Strava, Export Original gives the watch's own distance, while Export GPX keeps only GPS points and can read up to 10% short.</p>
         <div class="actions">
           <label class={`btn${adding ? ' busy' : ''}`}>
             {adding ?? 'Add activity files'}

@@ -92,3 +92,19 @@ export function toSamples(activityId: string, points: RawPoint[]): Samples | nul
   const pick = (a: Float32Array) => Float32Array.from(keep, (i) => a[i]);
   return { activityId, step: STEP, t: pick(s.t), hr: pick(s.hr), speed: pick(s.speed), dist: pick(s.dist), alt: pick(s.alt), cad: pick(s.cad) };
 }
+
+/**
+ * GPX files carry only GPS points, often one every 5 to 10 seconds, and joining those points
+ * cuts corners, so the track reads shorter than the distance the watch or Strava measured
+ * (a 6.1 km walk can come out near 5.6 km). When the export gives the measured distance,
+ * stretch the file's distance and speed to match it so splits and pace agree with Strava.
+ * Ratios outside 0.75 to 1.33 suggest a different problem (a trimmed file), so those are left alone.
+ */
+export function matchDistance(s: Samples, measuredM: number | null): Samples {
+  const d = [...s.dist].filter((v) => !Number.isNaN(v));
+  const gps = d.length ? d[d.length - 1] : 0;
+  if (!measuredM || gps < 100) return s;
+  const k = measuredM / gps;
+  if (k < 0.75 || k > 1.33 || Math.abs(k - 1) < 0.005) return s;
+  return { ...s, dist: s.dist.map((v) => v * k), speed: s.speed.map((v) => v * k) };
+}
