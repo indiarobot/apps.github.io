@@ -177,3 +177,14 @@ describe('GPX distance', () => {
     expect(findSame(a, [act({ startUtc: '2026-12-07T12:43:00.000Z', distanceM: 6100 })])).toBeDefined();
   });
 });
+
+describe('sparse GPS files', () => {
+  it('gets speed and moving time from points 8 s apart', () => {
+    const pts: RawPoint[] = Array.from({ length: 300 }, (_, i) => ({ time: i * 8000, hr: null, speed: null, dist: null, alt: null, cad: null, lat: 17.4 + i * 1e-4, lon: 78.3 }));
+    const s = toSamples('sp', pts)!;
+    expect([...s.speed].filter((v) => !Number.isNaN(v)).length).toBeGreaterThan(290);
+    const a = activityFromFile('w.gpx', pts, s, 'Walk');
+    expect(a.movingS).toBeGreaterThan(2350); // 299 × 8 s = 2392 s
+    expect(a.movingS).toBeLessThanOrEqual(2392);
+  });
+});

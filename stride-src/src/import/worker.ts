@@ -20,7 +20,7 @@ export type WorkerMsg =
   | { kind: 'done'; summary: ImportSummary }
   | { kind: 'error'; message: string }
   /** Single files added outside an export. */
-  | { kind: 'added'; added: number; matched: number; duplicates: number; failed: string[] };
+  | { kind: 'added'; added: number; matched: number; replaced: number; failed: string[] };
 
 export type WorkerIn = { kind: 'zip'; file: File } | { kind: 'files'; files: File[] };
 
@@ -126,9 +126,9 @@ self.onmessage = async (e: MessageEvent<WorkerIn>) => {
   }
 };
 
-/** Adds FIT, GPX or TCX files. A file for an activity already stored only fills in its detail. */
+/** Adds FIT, GPX or TCX files. A file for an activity already stored replaces its detail; nothing is added twice. */
 async function addFiles(files: File[]) {
-  let added = 0, matched = 0, duplicates = 0;
+  let added = 0, matched = 0, replaced = 0;
   const failed: string[] = [];
   try {
     const existing = await db.activities.toArray();
@@ -145,11 +145,20 @@ async function addFiles(files: File[]) {
         if (!s) throw new Error('empty');
         const a = activityFromFile(f.name, points, s, await fileSport(f.name, bytes).catch(() => null));
         const same = findSame(a, existing);
-        if (same && haveSamples.has(same.id)) { duplicates++; continue; }
+        if (same && same.id.startsWith('file-')) {
+          // Added from a file before: the new upload replaces it entirely, keeping its id.
+          const next = { ...a, id: same.id };
+          await db.transaction('rw', db.activities, db.samples, db.weather, async () => {
+            await db.activities.put(next); await db.samples.put({ ...s, activityId: same.id }); await db.weather.delete(same.id);
+          });
+          existing[existing.indexOf(same)] = next; replaced++; continue;
+        }
         if (same) {
+          // In the Strava export: keep Strava's summary figures, replace the detail with this file.
           await db.samples.put({ ...(/\.gpx(\.gz)?$/i.test(f.name) ? matchDistance(s, same.distanceM) : s), activityId: same.id });
           if (!same.file) await db.activities.update(same.id, { file: a.file });
-          haveSamples.add(same.id); matched++; continue;
+          if (haveSamples.has(same.id)) replaced++; else matched++;
+          haveSamples.add(same.id); continue;
         }
         await db.transaction('rw', db.activities, db.samples, async () => { await db.activities.put(a); await db.samples.put(s); });
         existing.push(a); haveSamples.add(a.id); added++;
@@ -157,7 +166,7 @@ async function addFiles(files: File[]) {
         failed.push(f.name);
       }
     }
-    post({ kind: 'added', added, matched, duplicates, failed });
+    post({ kind: 'added', added, matched, replaced, failed });
   } catch (err) {
     post({ kind: 'error', message: err instanceof Error ? err.message : String(err) });
   }

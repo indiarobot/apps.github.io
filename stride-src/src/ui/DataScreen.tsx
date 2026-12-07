@@ -7,7 +7,7 @@ import { localDate } from '../format';
 import { searchCity, type Place } from '../weather';
 import { Lock } from './icons';
 
-export interface AddResult { added: number; matched: number; duplicates: number; failed: string[] }
+export interface AddResult { added: number; matched: number; replaced: number; failed: string[] }
 const n0 = new Intl.NumberFormat();
 const mb = (b: number) => (b < 1e6 ? `${Math.max(1, Math.round(b / 1e3))} KB` : `${(b / 1e6).toFixed(b < 1e7 ? 1 : 0)} MB`);
 const plural = (n: number, one: string, many = `${one}s`) => `${n0.format(n)} ${n === 1 ? one : many}`;
@@ -16,7 +16,7 @@ function addMessage(r: AddResult): string {
   const parts: string[] = [];
   if (r.added) parts.push(`${plural(r.added, 'new activity', 'new activities')} added`);
   if (r.matched) parts.push(`detail added to ${plural(r.matched, 'activity', 'activities')} you already had`);
-  if (r.duplicates) parts.push(`${plural(r.duplicates, 'file')} already here, skipped`);
+  if (r.replaced) parts.push(`${plural(r.replaced, 'activity', 'activities')} you already had updated from the new file`);
   if (r.failed.length) parts.push(`${r.failed.join(', ')} couldn't be read`);
   return parts.length ? `${parts.join('. ')}.`.replace(/^./, (c) => c.toUpperCase()) : 'Nothing to add.';
 }
@@ -90,7 +90,7 @@ export function DataScreen({ activities, summary, files, weatherNote, dataVersio
 
       <section class="dsec">
         <h2>Add activities</h2>
-        <p>Add FIT, GPX or TCX files from your watch or another app for activities after your export. A file for an activity you already have only fills in its detail, and importing the same export again adds nothing twice. Prefer FIT files: on Strava, Export Original gives the watch's own distance, while Export GPX keeps only GPS points and can read up to 10% short.</p>
+        <p>Add FIT, GPX or TCX files from your watch or another app for activities after your export. Adding a file again for an activity you already have replaces it with the new upload, and importing the same export again adds nothing twice. Prefer FIT files: on Strava, Export Original gives the watch's own distance, while Export GPX keeps only GPS points and can read up to 10% short.</p>
         <div class="actions">
           <label class={`btn${adding ? ' busy' : ''}`}>
             {adding ?? 'Add activity files'}

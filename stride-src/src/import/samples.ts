@@ -53,7 +53,8 @@ export function completePoints(points: RawPoint[]): RawPoint[] {
   if (!pts.some((p) => p.speed !== null)) {
     let j = 0;
     for (let i = 0; i < pts.length; i++) {
-      while (j < i && pts[i].time - pts[j].time > 10_000) j++;
+      // Keep at least the previous point in the window, so sparse files (a point every 8 s or more) still get a speed.
+      while (j < i - 1 && pts[i].time - pts[j].time > 10_000) j++;
       const a = pts[j], b = pts[i];
       const dt = (b.time - a.time) / 1000;
       pts[i].speed = dt > 0 && a.dist !== null && b.dist !== null ? (b.dist - a.dist) / dt : null;
