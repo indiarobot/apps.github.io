@@ -4,3 +4,4 @@ description: Apps developed by Agent Bean !
 
 exclude:
   - stride-src
+  - stride
