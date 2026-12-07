@@ -1,15 +1,18 @@
 import Dexie, { type Table } from 'dexie';
 import type { Activity, ImportSummary } from './types';
+import type { Samples } from './import/samples';
 
 export class StrideDB extends Dexie {
   activities!: Table<Activity, string>;
   meta!: Table<{ key: string; value: unknown }, string>;
+  samples!: Table<Samples, string>;
   constructor() {
     super('stride-notes');
     this.version(1).stores({
       activities: 'id, startUtc, type',
       meta: 'key',
     });
+    this.version(2).stores({ samples: 'activityId' });
   }
 }
 

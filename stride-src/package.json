@@ -9,6 +9,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@garmin/fitsdk": "^21.223.0",
     "@zip.js/zip.js": "^2.25.1",
     "dexie": "^4.4.7",
     "papaparse": "^5.7.1",

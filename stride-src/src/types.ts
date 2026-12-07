@@ -30,4 +30,7 @@ export interface ImportSummary {
   activities: number;
   filesByType: Record<string, number>;
   skippedEntries: number;
+  /** Activity files read into samples, and files that could not be read. */
+  filesRead?: number;
+  filesFailed?: number;
 }

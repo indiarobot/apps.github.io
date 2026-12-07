@@ -1,5 +1,6 @@
 import { useMemo, useRef, useState, useLayoutEffect } from 'preact/hooks';
 import type { Activity, ImportSummary } from '../types';
+import type { FileProgress } from '../app';
 import { ON_FOOT } from '../types';
 import { duration, km, localDate, localTime, pace } from '../format';
 
@@ -26,8 +27,8 @@ function Segmented<T extends string>({ value, options, onChange }: { value: T; o
   );
 }
 
-export function Overview({ activities, summary, animate, onDelete }: {
-  activities: Activity[]; summary: ImportSummary | null; animate: boolean; onDelete: () => void;
+export function Overview({ activities, summary, animate, files, onDelete }: {
+  activities: Activity[]; summary: ImportSummary | null; animate: boolean; files: FileProgress | null; onDelete: () => void;
 }) {
   const [filter, setFilter] = useState<'foot' | 'all'>('foot');
   const [shown, setShown] = useState(PAGE);
@@ -70,6 +71,13 @@ export function Overview({ activities, summary, animate, onDelete }: {
         <div class="sub">activities since {stats.first ? shortMonth.format(stats.first) : '—'}, {n0.format(onFootCount)} of them on foot</div>
       </section>
 
+      {files && files.total > 0 && (
+        <div class="reading" aria-live="polite">
+          <span>Reading heart rate and pace from activity files, {n0.format(files.read)} of {n0.format(files.total)}</span>
+          <div class="bar"><i style={{ width: `${(files.read / files.total) * 100}%` }} /></div>
+        </div>
+      )}
+
       <div class="figs">
         <div class="fig walk"><b class="display">{n0.format(Math.round(stats.walk / 1000))}</b><span>km walked</span></div>
         <div class="fig run"><b class="display">{n0.format(Math.round(stats.run / 1000))}</b><span>km run</span></div>
@@ -103,7 +111,7 @@ export function Overview({ activities, summary, animate, onDelete }: {
         <section class="month">
           <h3>{m.label}<span>{km(m.meters)} km</span></h3>
           {m.items.map((a) => (
-            <div class="row">
+            <a class="row" href={`#activity-${encodeURIComponent(a.id)}`}>
               <span class={`stripe ${typeClass(a.type)}`} />
               <div>
                 <div class="name">{a.name || a.type}</div>
@@ -115,7 +123,7 @@ export function Overview({ activities, summary, animate, onDelete }: {
                   : <b class="display">{duration(a.movingS)}</b>}
                 <div>{a.distanceM && a.distanceM > 50 ? `${duration(a.movingS)}${ON_FOOT.has(a.type) && pace(a.distanceM, a.movingS) ? `, ${pace(a.distanceM, a.movingS)} /km` : ''}` : ''}</div>
               </div>
-            </div>
+            </a>
           ))}
         </section>
       ))}
@@ -123,7 +131,7 @@ export function Overview({ activities, summary, animate, onDelete }: {
 
       <footer class="datafoot">
         <span>
-          {summary ? `Imported ${summary.zipName} on ${localDate(summary.importedAt)}. ${n0.format(Object.values(summary.filesByType).reduce((s, n) => s + n, 0))} activity files found. ` : ''}
+          {summary ? `Imported ${summary.zipName} on ${localDate(summary.importedAt)}. ${summary.filesRead ? `${n0.format(summary.filesRead)} activity files read` : `${n0.format(Object.values(summary.filesByType).reduce((s, n) => s + n, 0))} activity files found`}${summary.filesFailed ? `, ${n0.format(summary.filesFailed)} couldn't be read` : ''}. ` : ''}
           Stored only in this browser.
         </span>
         {confirming
