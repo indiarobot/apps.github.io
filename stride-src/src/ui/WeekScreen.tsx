@@ -3,12 +3,14 @@ import { db, type Rating } from '../db';
 import type { Activity } from '../types';
 import type { Samples } from '../import/samples';
 import { streaks } from '../analysis/streaks';
-import { addWeeks, buildReport, estimateMaxHr, kindOf, summarizeWeek, weekKey, weekStart, type Insight, type Kind, type WeekStats } from '../analysis/week';
+import { INTENSITY, dayIntensity, typicalDayLoad, addWeeks, buildReport, estimateMaxHr, kindOf, summarizeWeek, weekKey, weekStart, type Insight, type Kind, type WeekStats } from '../analysis/week';
 
 const n0 = new Intl.NumberFormat();
 const dayFmt = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short' });
 const yearFmt = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
 const wd = new Intl.DateTimeFormat(undefined, { weekday: 'narrow' });
+const wdLong = new Intl.DateTimeFormat(undefined, { weekday: 'long' });
+const KIND_NAME: Record<Kind, string> = { Walk: 'Walk', Hike: 'Hike', Run: 'Run', Other: 'Other' };
 const KINDS: Kind[] = ['Walk', 'Hike', 'Run', 'Other'];
 const VERDICT_TONE: Record<string, string> = { 'Back off': 'warn', 'Get moving': 'info', Build: 'info', 'Hold steady': 'good' };
 
@@ -70,6 +72,7 @@ export function WeekScreen({ activities, samplesVersion }: { activities: Activit
   const usual = report.prior.filter((w) => w.activities.length).length >= 2 ? report.prior.reduce((x, w) => x + w.moderateMin, 0) / report.prior.length : null;
   const st = useMemo(() => streaks(activities, new Date(), maxHr), [activities, maxHr]);
   const wk = weekKey(start);
+  const typical = typicalDayLoad(report.prior);
 
   return (
     <main class="enter week">
@@ -107,20 +110,24 @@ export function WeekScreen({ activities, samplesVersion }: { activities: Activit
         </div>
       )}
 
-      <div class="daybars" role="img" aria-label="Active minutes each day">
+      <div class="daybars" role="img" aria-label={`Active minutes each day, coloured by how hard the day was. ${s.days.map((d) => `${wdLong.format(d.date)} ${Math.round(KINDS.reduce((x, k) => x + d.minutes[k], 0))} minutes${d.load > 0 ? `, ${INTENSITY[dayIntensity(d.load, typical)].toLowerCase()}` : ''}`).join('; ')}`}>
         {s.days.map((d) => {
           const total = KINDS.reduce((x, k) => x + d.minutes[k], 0);
+          const lvl = total > 0 ? dayIntensity(d.load, typical) : null;
+          const parts = KINDS.filter((k) => d.minutes[k] > 0).map((k) => `${KIND_NAME[k]} ${Math.round(d.minutes[k])} min`).join(', ');
           return (
-            <div class="day">
-              <div class="stack" style={{ height: `${(total / maxDay) * 100}%` }}>
-                {KINDS.filter((k) => d.minutes[k] > 0).map((k) => <i class={k} style={{ flexGrow: d.minutes[k] }} />)}
-              </div>
+            <div class="day" title={total ? `${wdLong.format(d.date)}: ${Math.round(total)} min, ${INTENSITY[lvl!].toLowerCase()}. ${parts}` : undefined}>
+              <div class={`stack${lvl !== null ? ` i${lvl}` : ''}`} style={{ height: `${(total / maxDay) * 100}%` }} />
               <span class="dmin">{total ? Math.round(total) : ''}</span>
               <span class="dname">{wd.format(d.date)}</span>
             </div>
           );
         })}
       </div>
+      <ul class="ilegend" aria-hidden="true">
+        {INTENSITY.map((name, i) => <li><i class={`i${i}`} />{name}</li>)}
+        <li class="lnote">{typical ? 'compared with your usual active day' : 'by Relative Effort'}</li>
+      </ul>
 
       <h2 class="ih">What this week says</h2>
       {s.activities.length === 0

@@ -47,7 +47,7 @@ export function moderateMinutes(a: Activity, maxHr: number | null): number {
   return brisk || hrOk ? min : 0;
 }
 
-export interface DayBar { date: Date; minutes: Record<Kind, number> }
+export interface DayBar { date: Date; minutes: Record<Kind, number>; load: number }
 
 export interface WeekStats {
   start: Date;
@@ -80,7 +80,7 @@ export function summarizeWeek(start: Date, acts: Activity[], samples: Map<string
   const km: Record<Kind, number> = { Run: 0, Walk: 0, Hike: 0, Other: 0 };
   const days: DayBar[] = Array.from({ length: 7 }, (_, i) => {
     const d = new Date(start); d.setDate(d.getDate() + i);
-    return { date: d, minutes: { Run: 0, Walk: 0, Hike: 0, Other: 0 } };
+    return { date: d, minutes: { Run: 0, Walk: 0, Hike: 0, Other: 0 }, load: 0 };
   });
   let activeMin = 0, moderateMin = 0, steps = 0, load = 0, impactLoad = 0, runCount = 0, longestRun = 0, hotCount = 0;
   let hardT = 0, hrT = 0, briskT = 0, walkT = 0;
@@ -95,7 +95,7 @@ export function summarizeWeek(start: Date, acts: Activity[], samples: Map<string
     if (k === 'Run' || k === 'Hike') impactLoad += activityLoad(a);
     const d = new Date(a.startUtc);
     const idx = Math.floor((new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime() - start.getTime()) / 86400000);
-    if (idx >= 0 && idx < 7) days[idx].minutes[k] += min;
+    if (idx >= 0 && idx < 7) { days[idx].minutes[k] += min; days[idx].load += activityLoad(a); }
     if (k === 'Run') { runCount++; longestRun = Math.max(longestRun, (a.distanceM ?? 0) / 1000); }
     if (k !== 'Other' && (a.feelsLikeC ?? a.tempC ?? -99) >= 30) hotCount++;
     const s = samples.get(a.id);
@@ -211,4 +211,23 @@ export function buildReport(stats: WeekStats, prior: WeekStats[], isCurrentWeek:
   const order = { warn: 0, info: 1, good: 2 };
   insights.sort((a, b) => order[a.tone] - order[b.tone]);
   return { stats, prior, ratio, verdict, sentence, insights };
+}
+
+export const INTENSITY = ['Light', 'Moderate', 'Hard', 'Very hard'] as const;
+export type Intensity = 0 | 1 | 2 | 3;
+
+/** Median load of active days in the given weeks: what a usual day looks like for this person. Null with fewer than 5 active days. */
+export function typicalDayLoad(weeks: WeekStats[]): number | null {
+  const v = weeks.flatMap((w) => w.days.map((d) => d.load)).filter((x) => x > 0).sort((a, b) => a - b);
+  return v.length >= 5 ? v[Math.floor(v.length / 2)] : null;
+}
+
+/**
+ * How hard a day was relative to the usual active day: under 0.6× light, under 1.2× moderate,
+ * under 1.8× hard, else very hard. Without enough history, fixed Relative Effort bands (25, 60, 120).
+ */
+export function dayIntensity(load: number, typical: number | null): Intensity {
+  const r = typical ? load / typical : null;
+  const [a, b, c] = r === null ? [load / 25, load / 60, load / 120] : [r / 0.6, r / 1.2, r / 1.8];
+  return c >= 1 ? 3 : b >= 1 ? 2 : a >= 1 ? 1 : 0;
 }
