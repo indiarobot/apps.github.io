@@ -7,8 +7,14 @@ export function activityFromFile(fileName: string, points: RawPoint[], s: Sample
   const finite = (a: Float32Array) => [...a].filter((v) => !Number.isNaN(v));
   const dist = finite(s.dist);
   const distanceM = dist.length ? Math.max(...dist) : null;
-  // Moving time: 5 s buckets where the speed shows real movement.
-  const movingS = [...s.speed].filter((v) => v > 0.5).length * s.step || (s.t.length ? s.t[s.t.length - 1] : 0);
+  // Moving time: time between samples where distance grew at walking speed or more (0.3 m/s).
+  // Gaps over a minute are pauses. Works for sparse GPS files too.
+  let movingS = 0;
+  for (let i = 1; i < s.t.length; i++) {
+    const dt = s.t[i] - s.t[i - 1], dd = s.dist[i] - s.dist[i - 1];
+    if (dt > 0 && dt <= 60 && dd / dt > 0.3) movingS += dt;
+  }
+  movingS = Math.round(movingS) || (s.t.length ? Math.round(s.t[s.t.length - 1]) : 0);
   const hr = finite(s.hr), alt = finite(s.alt);
   let climb = 0;
   for (let i = 1; i < alt.length; i++) if (alt[i] - alt[i - 1] > 0.5) climb += alt[i] - alt[i - 1];
