@@ -159,3 +159,21 @@ describe('plan sessions add up', () => {
     expect(h.sessions.at(-1)!.what).toMatch(/^50 min/);
   });
 });
+
+describe('GPX distance', () => {
+  it('stretches a short GPS track to the measured distance', async () => {
+    const { matchDistance } = await import('../src/import/samples');
+    const pts: RawPoint[] = Array.from({ length: 100 }, (_, i) => ({ time: i * 5000, hr: null, speed: 1.2, dist: i * 56.1, alt: null, cad: null, lat: null, lon: null }));
+    const s = toSamples('g', pts)!;
+    const m = matchDistance(s, 6100);
+    expect(m.dist[m.dist.length - 1]).toBeCloseTo(6100, -1);
+    expect(m.speed[0]).toBeCloseTo(1.2 * 6100 / 5553.9, 2);
+    expect(matchDistance(s, 12000)).toBe(s); // too far off: left alone
+    expect(matchDistance(s, null)).toBe(s);
+  });
+
+  it('matches a GPX walk that reads 9% short to the export activity', () => {
+    const a = act({ startUtc: '2026-12-07T12:43:38.000Z', distanceM: 5560 });
+    expect(findSame(a, [act({ startUtc: '2026-12-07T12:43:00.000Z', distanceM: 6100 })])).toBeDefined();
+  });
+});

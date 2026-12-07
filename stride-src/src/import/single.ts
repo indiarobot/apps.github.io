@@ -26,9 +26,9 @@ export function activityFromFile(fileName: string, points: RawPoint[], s: Sample
   };
 }
 
-/** An activity already stored that is the same outing: start within 2 minutes and distance within 5%. */
+/** An activity already stored that is the same outing: start within 2 minutes and distance within 15% (GPS tracks can read about 10% short). */
 export function findSame(a: Activity, existing: Activity[]): Activity | undefined {
   const t = Date.parse(a.startUtc);
   return existing.find((e) => Math.abs(Date.parse(e.startUtc) - t) <= 120_000 &&
-    (!a.distanceM || !e.distanceM || Math.abs(a.distanceM - e.distanceM) <= 0.05 * Math.max(a.distanceM, e.distanceM)));
+    (!a.distanceM || !e.distanceM || Math.abs(a.distanceM - e.distanceM) <= 0.15 * Math.max(a.distanceM, e.distanceM)));
 }

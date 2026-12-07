@@ -33,4 +33,5 @@ Only `activities.csv`, files under `activities/`, `shoes.csv` and `bikes.csv` (s
 - Heat-adjusted pace (runs): slowdown from temperature plus dew point in °F (0% at 100, about 3% at 140, 10% at 180). Weather comes from the export when present, else the home city via Open-Meteo.
 - Running fitness: Jack Daniels' VDOT from the best heat-adjusted run of 3 km or more in the last 12 weeks; predictions and training paces follow from it.
 - Weekly plan: race goals grow running about 10% a week toward a peak for the distance, with one long run (about a third) and one quality session, and a taper in the last one or two weeks. Habit goals grow moderate minutes about 10% a week toward 150, 225 or 300.
-- Single files: FIT, GPX or TCX; matched to stored activities by start within 2 minutes and distance within 5%.
+- Single files: FIT, GPX or TCX; matched to stored activities by start within 2 minutes and distance within 15%.
+- GPX distance: GPX has only GPS points (often every 5 to 10 s), and joining them cuts corners, so tracks read short (a 6.1 km walk measured 5.56 km). For activities in the export, the file's distance and speed are scaled to Strava's measured distance when the ratio is between 0.75 and 1.33.
