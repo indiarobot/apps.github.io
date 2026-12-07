@@ -215,8 +215,17 @@ a.brand { color: inherit; text-decoration: none; }
 .day:nth-child(2) .stack { animation-delay: .04s } .day:nth-child(3) .stack { animation-delay: .08s } .day:nth-child(4) .stack { animation-delay: .12s }
 .day:nth-child(5) .stack { animation-delay: .16s } .day:nth-child(6) .stack { animation-delay: .2s } .day:nth-child(7) .stack { animation-delay: .24s }
 @keyframes rise-bar { from { transform: scaleY(0); } }
-.day .stack i { display: block; flex-basis: 0; }
-.day .stack i.Walk { background: var(--walk); } .day .stack i.Run { background: var(--run); } .day .stack i.Hike { background: var(--hike); } .day .stack i.Other { background: var(--other); }
+:root {
+  /* Day intensity: one blue ramp, light to dark; in dark mode the hardest day is the lightest. */
+  --i0: light-dark(#8fbcf7, #2a4f8f); --i1: light-dark(#5c9cf0, #3f7be0);
+  --i2: light-dark(#1a62e6, #7fb0ff); --i3: light-dark(#0b2f7a, #c4dcff);
+}
+.day .stack.i0 { background: var(--i0); } .day .stack.i1 { background: var(--i1); } .day .stack.i2 { background: var(--i2); } .day .stack.i3 { background: var(--i3); }
+.ilegend { list-style: none; display: flex; flex-wrap: wrap; gap: 6px 16px; padding: 0; margin: -22px 0 32px; font-size: 13px; color: var(--mute); align-items: center; }
+.ilegend li { display: flex; align-items: center; gap: 6px; }
+.ilegend i { width: 12px; height: 12px; border-radius: 3px; }
+.ilegend i.i0 { background: var(--i0); } .ilegend i.i1 { background: var(--i1); } .ilegend i.i2 { background: var(--i2); } .ilegend i.i3 { background: var(--i3); }
+.ilegend .lnote { color: var(--mute); opacity: .8; }
 .dmin { font-size: 12px; color: var(--mute); font-variant-numeric: tabular-nums; min-height: 1.2em; }
 .dname { font-size: 13px; color: var(--mute); }
 .ih { font-size: 20px; margin: 0 0 10px; font-weight: 600; }

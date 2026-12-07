@@ -114,3 +114,20 @@ describe('moderate minutes', () => {
     expect(who.body).toMatch(/200 more minutes were slow walking/);
   });
 });
+
+describe('day intensity', () => {
+  it('rates a day against the usual active day', async () => {
+    const { dayIntensity } = await import('../src/analysis/week');
+    expect(dayIntensity(20, 50)).toBe(0);
+    expect(dayIntensity(50, 50)).toBe(1);
+    expect(dayIntensity(70, 50)).toBe(2);
+    expect(dayIntensity(100, 50)).toBe(3);
+    expect(dayIntensity(30, null)).toBe(1); // fixed bands without history
+    expect(dayIntensity(130, null)).toBe(3);
+  });
+  it('stores each day’s load', () => {
+    const start = weekStart(new Date(2026, 11, 2));
+    const w = summarizeWeek(start, [act({ startUtc: at(2026, 12, 1), relativeEffort: 33 })], new Map(), null);
+    expect(w.days[1].load).toBe(33);
+  });
+});
