@@ -1,3 +1,7 @@
 theme: jekyll-theme-minimal
 title: India Robot's homepage
 description: Apps developed by Agent Bean !
+
+exclude:
+  - stride-src
+  - stride

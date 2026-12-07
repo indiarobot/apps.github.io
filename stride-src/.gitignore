@@ -1,0 +1,4 @@
+node_modules
+*.zip
+*.csv
+!tests/fixtures/*.csv
