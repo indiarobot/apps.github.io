@@ -25,12 +25,36 @@ export function activityLoad(a: Activity): number {
   return ((a.movingS ?? 0) / 60) * FALLBACK_PER_MIN[kindOf(a.type)];
 }
 
+/** Walking pace that counts as moderate activity (WHO: brisk walking, about 4.5 km/h or faster). */
+export const MODERATE_WALK_MS = 4.5 / 3.6;
+/** Heart rate at or above 64% of max counts as moderate intensity (ACSM). */
+export const MODERATE_HR = 0.64;
+const LIGHT_ONLY = /Yoga|Meditat|Stretch|Pilates/i;
+
+/**
+ * Minutes of one activity that count toward the WHO target of 150 to 300 moderate minutes.
+ * Runs and hikes count in full. A walk counts when its average moving pace is brisk or its
+ * average heart rate reaches moderate intensity; slow strolls do not. Other sports count in
+ * full apart from light ones such as yoga.
+ */
+export function moderateMinutes(a: Activity, maxHr: number | null): number {
+  const min = (a.movingS ?? 0) / 60;
+  const k = kindOf(a.type);
+  if (k === 'Run' || k === 'Hike') return min;
+  if (k === 'Other') return LIGHT_ONLY.test(a.type) ? 0 : min;
+  const brisk = !!a.distanceM && !!a.movingS && a.distanceM / a.movingS >= MODERATE_WALK_MS;
+  const hrOk = !!maxHr && a.avgHr !== null && a.avgHr >= MODERATE_HR * maxHr;
+  return brisk || hrOk ? min : 0;
+}
+
 export interface DayBar { date: Date; minutes: Record<Kind, number> }
 
 export interface WeekStats {
   start: Date;
   activities: Activity[];
   activeMin: number;
+  /** Minutes that count toward the WHO target. See moderateMinutes. */
+  moderateMin: number;
   km: Record<Kind, number>;
   steps: number;
   load: number;
@@ -58,12 +82,13 @@ export function summarizeWeek(start: Date, acts: Activity[], samples: Map<string
     const d = new Date(start); d.setDate(d.getDate() + i);
     return { date: d, minutes: { Run: 0, Walk: 0, Hike: 0, Other: 0 } };
   });
-  let activeMin = 0, steps = 0, load = 0, impactLoad = 0, runCount = 0, longestRun = 0, hotCount = 0;
+  let activeMin = 0, moderateMin = 0, steps = 0, load = 0, impactLoad = 0, runCount = 0, longestRun = 0, hotCount = 0;
   let hardT = 0, hrT = 0, briskT = 0, walkT = 0;
   for (const a of acts) {
     const k = kindOf(a.type);
     const min = (a.movingS ?? 0) / 60;
     activeMin += min;
+    moderateMin += moderateMinutes(a, maxHr);
     km[k] += (a.distanceM ?? 0) / 1000;
     steps += a.steps ?? 0;
     load += activityLoad(a);
@@ -84,7 +109,7 @@ export function summarizeWeek(start: Date, acts: Activity[], samples: Map<string
     }
   }
   return {
-    start, activities: acts, activeMin, km, steps, load, impactLoad, days, runCount, longestRunKm: longestRun, hotCount,
+    start, activities: acts, activeMin, moderateMin, km, steps, load, impactLoad, days, runCount, longestRunKm: longestRun, hotCount,
     activeDays: days.filter((d) => Object.values(d.minutes).some((m) => m > 0)).length,
     hardShare: hrT >= 600 ? hardT / hrT : null,
     briskShare: walkT >= 600 ? briskT / walkT : null,
@@ -123,17 +148,19 @@ export function buildReport(stats: WeekStats, prior: WeekStats[], isCurrentWeek:
       action: 'Make your next two sessions easy, and keep your longest effort the same length as last week.',
       rule: 'Running and hiking load this week ÷ weekly average of the previous 4 weeks is above 1.3 (Relative Effort, or minutes when missing)' });
   }
-  // 2. WHO activity guideline
-  const min = stats.activeMin;
+  // 2. WHO activity guideline, on moderate minutes only
+  const min = stats.moderateMin;
+  const slow = stats.activeMin - stats.moderateMin;
+  const slowNote = slow >= 10 ? ` ${r0(slow)} more minutes were slow walking, which is good for you but doesn't count toward the target.` : '';
   if (min < 150) {
-    insights.push({ id: 'active-low', tone: isCurrentWeek ? 'info' : 'warn', title: `${r0(min)} active minutes${so}, short of 150`,
-      body: 'The WHO recommends 150 to 300 minutes of moderate activity a week. Brisk walking counts.',
+    insights.push({ id: 'active-low', tone: isCurrentWeek ? 'info' : 'warn', title: `${r0(min)} moderate minutes${so}, short of 150`,
+      body: `The WHO recommends 150 to 300 minutes of moderate activity a week. Brisk walking counts.${slowNote}`,
       action: `Add ${r0(150 - min)} more minutes, for example ${Math.max(1, Math.ceil((150 - min) / 30))} brisk walk${Math.ceil((150 - min) / 30) > 1 ? 's' : ''} of 30 minutes.`,
-      rule: 'Moving time across all activities is under 150 minutes' });
+      rule: 'Moderate minutes under 150: runs and hikes in full, walks at 4.5 km/h or faster or above 64% of max heart rate, other sports except yoga' });
   } else {
-    insights.push({ id: 'active-ok', tone: 'good', title: `${r0(min)} active minutes${so}`,
-      body: min <= 300 ? 'Inside the WHO range of 150 to 300 minutes a week.' : 'Above the WHO range of 150 to 300 minutes, which brings extra health benefit.',
-      rule: 'Moving time across all activities is 150 minutes or more' });
+    insights.push({ id: 'active-ok', tone: 'good', title: `${r0(min)} moderate minutes${so}`,
+      body: (min <= 300 ? 'Inside the WHO range of 150 to 300 minutes a week.' : 'Above the WHO range of 150 to 300 minutes, which brings extra health benefit.') + slowNote,
+      rule: 'Moderate minutes of 150 or more: runs and hikes in full, walks at 4.5 km/h or faster or above 64% of max heart rate, other sports except yoga' });
   }
   // 3. Weekly ramp in distance on foot
   const foot = (w: WeekStats) => w.km.Run + w.km.Walk + w.km.Hike;

@@ -1,5 +1,5 @@
 import { useRef, useState } from 'preact/hooks';
-import { Lock, ZipIcon } from './icons';
+import { BigLogo, Lock, ZipIcon } from './icons';
 
 export function ImportScreen({ onFile, error }: { onFile: (f: File) => void; error?: string }) {
   const [over, setOver] = useState(false);
@@ -7,6 +7,7 @@ export function ImportScreen({ onFile, error }: { onFile: (f: File) => void; err
 
   return (
     <main class="enter">
+      <BigLogo />
       <h1>Your walks and runs, read properly.</h1>
       <p class="lead">Drop in your Strava export to see your whole history, and next week, what it means.</p>
 

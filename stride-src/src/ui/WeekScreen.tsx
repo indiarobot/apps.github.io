@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'preact/hooks';
 import { db, type Rating } from '../db';
 import type { Activity } from '../types';
 import type { Samples } from '../import/samples';
+import { streaks } from '../analysis/streaks';
 import { addWeeks, buildReport, estimateMaxHr, kindOf, summarizeWeek, weekKey, weekStart, type Insight, type Kind, type WeekStats } from '../analysis/week';
 
 const n0 = new Intl.NumberFormat();
@@ -66,7 +67,8 @@ export function WeekScreen({ activities, samplesVersion }: { activities: Activit
   const s = report.stats;
   const end = new Date(start); end.setDate(end.getDate() + 6);
   const maxDay = Math.max(30, ...s.days.map((d) => KINDS.reduce((x, k) => x + d.minutes[k], 0)));
-  const usual = report.prior.filter((w) => w.activities.length).length >= 2 ? report.prior.reduce((x, w) => x + w.activeMin, 0) / report.prior.length : null;
+  const usual = report.prior.filter((w) => w.activities.length).length >= 2 ? report.prior.reduce((x, w) => x + w.moderateMin, 0) / report.prior.length : null;
+  const st = useMemo(() => streaks(activities, new Date(), maxHr), [activities, maxHr]);
   const wk = weekKey(start);
 
   return (
@@ -84,10 +86,10 @@ export function WeekScreen({ activities, samplesVersion }: { activities: Activit
 
       <div class="wfigs">
         <div class="wfig">
-          <b class="display">{n0.format(Math.round(s.activeMin))}<small>min</small></b>
-          <span>Active{usual !== null ? `, usually ${n0.format(Math.round(usual))}` : ''}</span>
+          <b class="display">{n0.format(Math.round(s.moderateMin))}<small>min</small></b>
+          <span>Moderate{usual !== null ? `, usually ${n0.format(Math.round(usual))}` : ''}</span>
           <div class="who" aria-label="WHO weekly range 150 to 300 minutes">
-            <i style={{ width: `${Math.min(100, (s.activeMin / 360) * 100)}%` }} />
+            <i style={{ width: `${Math.min(100, (s.moderateMin / 360) * 100)}%` }} />
             <u style={{ left: `${(150 / 360) * 100}%` }} /><u style={{ left: `${(300 / 360) * 100}%` }} />
           </div>
           <small class="whonote">WHO range 150 to 300</small>
@@ -97,6 +99,13 @@ export function WeekScreen({ activities, samplesVersion }: { activities: Activit
         {s.steps > 0 && <div class="wfig"><b class="display">{n0.format(Math.round(s.steps / 1000))}<small>k</small></b><span>Steps</span></div>}
         {report.ratio !== null && <div class="wfig"><b class="display">{report.ratio.toFixed(2)}<small>×</small></b><span>Run and hike load vs usual</span></div>}
       </div>
+
+      {offset === 0 && (st.who > 1 || st.active > 1) && (
+        <div class="streaks">
+          {st.who > 1 && <div><b class="display">{st.who}</b><span>weeks in a row at 150+ moderate minutes{st.whoBest > st.who ? `. Your best is ${st.whoBest}` : st.who > 1 ? ', your best yet' : ''}</span></div>}
+          {st.active > 1 && <div><b class="display">{st.active}</b><span>weeks in a row with a walk, hike or run{st.activeBest > st.active ? `. Your best is ${st.activeBest}` : ''}</span></div>}
+        </div>
+      )}
 
       <div class="daybars" role="img" aria-label="Active minutes each day">
         {s.days.map((d) => {

@@ -94,3 +94,26 @@ export async function parseActivityFile(name: string, data: Uint8Array): Promise
   if (base.endsWith('.tcx')) return parseTcx(text);
   throw new Error(`Unsupported file ${name}`);
 }
+
+// FIT sport numbers from the FIT profile.
+const FIT_SPORT: Record<number, string> = { 1: 'Run', 11: 'Walk', 17: 'Hike', 2: 'Ride' };
+
+/** The sport recorded in a file, as a Strava activity type, or null when the file doesn't say. */
+export async function fileSport(name: string, data: Uint8Array): Promise<string | null> {
+  const lower = name.toLowerCase();
+  const bytes = lower.endsWith('.gz') ? await gunzip(data) : data;
+  const base = lower.replace(/\.gz$/, '');
+  if (base.endsWith('.fit')) {
+    const d = new Decoder(Stream.fromByteArray(bytes));
+    const { messages } = d.read({ convertTypesToStrings: false, includeUnknownData: false });
+    const sport = (messages.sessionMesgs?.[0] as Record<string, unknown> | undefined)?.sport;
+    return typeof sport === 'number' ? FIT_SPORT[sport] ?? 'Workout' : null;
+  }
+  const text = new TextDecoder().decode(bytes.slice(0, 4096));
+  const t = (/<(?:\w+:)?type>([^<]+)</.exec(text)?.[1] ?? /Sport="([^"]+)"/.exec(text)?.[1] ?? '').toLowerCase();
+  if (/run/.test(t)) return 'Run';
+  if (/walk/.test(t)) return 'Walk';
+  if (/hik/.test(t)) return 'Hike';
+  if (/bik|cycl|ride/.test(t)) return 'Ride';
+  return null;
+}

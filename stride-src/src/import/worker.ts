@@ -3,7 +3,8 @@ import { BlobReader, TextWriter, Uint8ArrayWriter, ZipReader, configure, type En
 import Papa from 'papaparse';
 import { isAllowed } from './allowlist';
 import { fileType, mapActivities } from './csv';
-import { parseActivityFile } from './parsers';
+import { fileSport, parseActivityFile } from './parsers';
+import { activityFromFile, findSame } from './single';
 import { toSamples, type Samples } from './samples';
 import { db } from '../db';
 import type { ImportSummary } from '../types';
@@ -17,13 +18,18 @@ export type WorkerMsg =
   | { kind: 'listReady'; summary: ImportSummary }
   | { kind: 'files'; read: number; total: number }
   | { kind: 'done'; summary: ImportSummary }
-  | { kind: 'error'; message: string };
+  | { kind: 'error'; message: string }
+  /** Single files added outside an export. */
+  | { kind: 'added'; added: number; matched: number; duplicates: number; failed: string[] };
+
+export type WorkerIn = { kind: 'zip'; file: File } | { kind: 'files'; files: File[] };
 
 const post = (m: WorkerMsg) => (self as unknown as DedicatedWorkerGlobalScope).postMessage(m);
 const norm = (p: string) => p.replace(/^\.?\//, '');
 
-self.onmessage = async (e: MessageEvent<File>) => {
-  const file = e.data;
+self.onmessage = async (e: MessageEvent<WorkerIn>) => {
+  if (e.data.kind === 'files') return addFiles(e.data.files);
+  const file = e.data.file;
   let reader: ZipReader<unknown> | null = null;
   try {
     post({ kind: 'progress', stage: 'Opening the zip', pct: 2 });
@@ -56,18 +62,26 @@ self.onmessage = async (e: MessageEvent<File>) => {
     const { activities } = mapActivities(header, rows);
 
     post({ kind: 'progress', stage: `Saving ${activities.length} activities`, pct: 70 });
+    const known = new Set(await db.activities.toCollection().primaryKeys());
     const summary: ImportSummary = {
       zipName: file.name,
       importedAt: new Date().toISOString(),
       activities: activities.length,
+      added: activities.filter((a) => !known.has(a.id)).length,
       filesByType,
       skippedEntries,
       filesRead: 0,
       filesFailed: 0,
     };
-    await db.transaction('rw', db.activities, db.meta, async () => {
+    // A single file added earlier for an activity now in the export is replaced by the export's version.
+    const singles = (await db.activities.toArray()).filter((a) => a.id.startsWith('file-'));
+    const replaced = singles.filter((s) => findSame(s, activities)).map((s) => s.id);
+    await db.transaction('rw', db.activities, db.meta, db.samples, db.weather, async () => {
       // Same activity id overwrites, so re-importing never duplicates.
       await db.activities.bulkPut(activities);
+      await db.activities.bulkDelete(replaced);
+      await db.samples.bulkDelete(replaced);
+      await db.weather.bulkDelete(replaced);
       await db.meta.put({ key: 'lastImport', value: summary });
     });
     post({ kind: 'listReady', summary });
@@ -109,3 +123,40 @@ self.onmessage = async (e: MessageEvent<File>) => {
     await reader?.close().catch(() => {});
   }
 };
+
+/** Adds FIT, GPX or TCX files. A file for an activity already stored only fills in its detail. */
+async function addFiles(files: File[]) {
+  let added = 0, matched = 0, duplicates = 0;
+  const failed: string[] = [];
+  try {
+    const existing = await db.activities.toArray();
+    const haveSamples = new Set(await db.samples.toCollection().primaryKeys());
+    for (let i = 0; i < files.length; i++) {
+      const f = files[i];
+      post({ kind: 'progress', stage: `Reading ${f.name}`, pct: Math.round(((i + 0.5) / files.length) * 100) });
+      try {
+        if (!/\.(fit|gpx|tcx)(\.gz)?$/i.test(f.name)) throw new Error('type');
+        const bytes = new Uint8Array(await f.arrayBuffer());
+        const points = await parseActivityFile(f.name, bytes);
+        const t0 = Math.min(...points.map((p) => p.time).filter(Number.isFinite));
+        const s = toSamples(`file-${Math.round(t0 / 1000)}`, points);
+        if (!s) throw new Error('empty');
+        const a = activityFromFile(f.name, points, s, await fileSport(f.name, bytes).catch(() => null));
+        const same = findSame(a, existing);
+        if (same && haveSamples.has(same.id)) { duplicates++; continue; }
+        if (same) {
+          await db.samples.put({ ...s, activityId: same.id });
+          if (!same.file) await db.activities.update(same.id, { file: a.file });
+          haveSamples.add(same.id); matched++; continue;
+        }
+        await db.transaction('rw', db.activities, db.samples, async () => { await db.activities.put(a); await db.samples.put(s); });
+        existing.push(a); haveSamples.add(a.id); added++;
+      } catch {
+        failed.push(f.name);
+      }
+    }
+    post({ kind: 'added', added, matched, duplicates, failed });
+  } catch (err) {
+    post({ kind: 'error', message: err instanceof Error ? err.message : String(err) });
+  }
+}

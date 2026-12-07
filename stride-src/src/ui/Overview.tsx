@@ -27,12 +27,11 @@ function Segmented<T extends string>({ value, options, onChange }: { value: T; o
   );
 }
 
-export function Overview({ activities, summary, animate, files, onDelete, onImport }: {
-  activities: Activity[]; summary: ImportSummary | null; animate: boolean; files: FileProgress | null; onDelete: () => void; onImport: (f: File) => void;
+export function Overview({ activities, animate, files }: {
+  activities: Activity[]; animate: boolean; files: FileProgress | null;
 }) {
   const [filter, setFilter] = useState<'foot' | 'all'>('foot');
   const [shown, setShown] = useState(PAGE);
-  const [confirming, setConfirming] = useState(false);
 
   const stats = useMemo(() => {
     const sum = (t: string) => activities.filter((a) => typeClass(a.type) === t).reduce((s, a) => s + (a.distanceM ?? 0), 0);
@@ -130,19 +129,7 @@ export function Overview({ activities, summary, animate, files, onDelete, onImpo
       {shown < list.length && <button class="more" onClick={() => setShown(shown + PAGE)}>Show {Math.min(PAGE, list.length - shown)} more</button>}
 
       <footer class="datafoot">
-        <span>
-          {summary ? `Imported ${summary.zipName} on ${localDate(summary.importedAt)}. ${summary.filesRead ? `${n0.format(summary.filesRead)} activity files read` : `${n0.format(Object.values(summary.filesByType).reduce((s, n) => s + n, 0))} activity files found`}${summary.filesFailed ? `, ${n0.format(summary.filesFailed)} couldn't be read` : ''}. ` : ''}
-          Stored only in this browser.
-        </span>
-        <label class="ghost importbtn">
-          Import a newer export
-          <input type="file" accept=".zip,application/zip" hidden onChange={(e) => {
-            const f = (e.currentTarget as HTMLInputElement).files?.[0]; if (f) onImport(f);
-          }} />
-        </label>
-        {confirming
-          ? <span class="confirm">Delete all imported data from this device? <button class="danger" onClick={onDelete}>Delete everything</button><button class="ghost" onClick={() => setConfirming(false)}>Keep it</button></span>
-          : <button class="danger" onClick={() => setConfirming(true)}>Delete everything</button>}
+        <span>Stored only in this browser. Add files, import a newer export or delete everything in <a href="#data">Your data</a>.</span>
       </footer>
     </main>
   );
