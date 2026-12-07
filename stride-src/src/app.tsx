@@ -5,6 +5,7 @@ import type { WorkerMsg } from './import/worker';
 import { ImportScreen } from './ui/ImportScreen';
 import { Overview } from './ui/Overview';
 import { ActivityDetail } from './ui/ActivityDetail';
+import { WeekScreen } from './ui/WeekScreen';
 import { Logo } from './ui/icons';
 
 type View =
@@ -23,11 +24,13 @@ export function transition(fn: () => void) {
 }
 
 const idFromHash = () => (location.hash.startsWith('#activity-') ? decodeURIComponent(location.hash.slice(10)) : null);
+const tabFromHash = (): 'week' | 'activities' => (location.hash === '#activities' ? 'activities' : 'week');
 
 export function App() {
   const [view, setView] = useState<View>({ kind: 'loading' });
   const [files, setFiles] = useState<FileProgress | null>(null);
   const [openId, setOpenId] = useState<string | null>(idFromHash());
+  const [tab, setTab] = useState(tabFromHash());
   const [samplesVersion, setSamplesVersion] = useState(0);
 
   async function load(justImported = false) {
@@ -37,7 +40,7 @@ export function App() {
 
   useEffect(() => {
     load();
-    const onHash = () => transition(() => setOpenId(idFromHash()));
+    const onHash = () => transition(() => { setOpenId(idFromHash()); if (!idFromHash()) setTab(tabFromHash()); });
     addEventListener('hashchange', onHash);
     return () => removeEventListener('hashchange', onHash);
   }, []);
@@ -83,12 +86,10 @@ export function App() {
       <header class="top">
         <a class="brand" href="#" onClick={(e) => { if (openId) { e.preventDefault(); history.back(); } }}><Logo />Stride Notes</a>
         {view.kind === 'ready' && !open && (
-          <label class="ghost" style="display:inline-flex;align-items:center">
-            Import a newer export
-            <input type="file" accept=".zip,application/zip" hidden onChange={(e) => {
-              const f = (e.currentTarget as HTMLInputElement).files?.[0]; if (f) importZip(f);
-            }} />
-          </label>
+          <nav class="tabs" aria-label="Sections">
+            <a href="#week" aria-current={tab === 'week' ? 'page' : undefined}>Week</a>
+            <a href="#activities" aria-current={tab === 'activities' ? 'page' : undefined}>Activities</a>
+          </nav>
         )}
       </header>
       {view.kind === 'empty' && <ImportScreen onFile={importZip} error={view.error} />}
@@ -99,8 +100,9 @@ export function App() {
         </section>
       )}
       {view.kind === 'ready' && open && <ActivityDetail activity={open} samplesVersion={samplesVersion} reading={files !== null} />}
-      {view.kind === 'ready' && !open && (
-        <Overview activities={view.activities} summary={view.summary} animate={view.justImported} files={files} onDelete={wipe} />
+      {view.kind === 'ready' && !open && tab === 'week' && <WeekScreen activities={view.activities} samplesVersion={samplesVersion} />}
+      {view.kind === 'ready' && !open && tab === 'activities' && (
+        <Overview activities={view.activities} summary={view.summary} animate={view.justImported} files={files} onDelete={wipe} onImport={importZip} />
       )}
     </div>
   );

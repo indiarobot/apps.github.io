@@ -6,6 +6,7 @@ export class StrideDB extends Dexie {
   activities!: Table<Activity, string>;
   meta!: Table<{ key: string; value: unknown }, string>;
   samples!: Table<Samples, string>;
+  ratings!: Table<Rating, string>;
   constructor() {
     super('stride-notes');
     this.version(1).stores({
@@ -13,8 +14,12 @@ export class StrideDB extends Dexie {
       meta: 'key',
     });
     this.version(2).stores({ samples: 'activityId' });
+    this.version(3).stores({ ratings: 'id' });
   }
 }
+
+/** Helpful / Not helpful on one insight in one week. Kept on this device to rank insights later. */
+export interface Rating { id: string; value: 'up' | 'down'; at: string }
 
 export const db = new StrideDB();
 
